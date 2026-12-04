@@ -7,6 +7,9 @@ Lo único nativo es lo que una web no puede hacer:
 - **GPS con la pantalla apagada:** `@capacitor-community/background-geolocation`. Mientras dura el
   modo viaje, Android muestra la notificación fija "Voy Tranqui · viaje en curso".
 - **Voz del sistema:** `@capacitor-community/text-to-speech`. Suena con la pantalla apagada y por el auricular.
+- **Android Auto (pantalla del carro):** módulo propio en Java (`app/src/main/java/pe/voytranqui/app/auto/`)
+  con la librería oficial `androidx.car.app`. Muestra en el carro la guía del viaje iniciado en el celular.
+  Cómo instalarlo, probarlo y qué falta: [`docs/android-auto.md`](../docs/android-auto.md).
 
 `public/viaje.js` detecta si corre dentro de la app (`window.Capacitor.isNativePlatform()`) y usa esos
 plugins; en el navegador sigue con el GPS y la voz de la web (y el modo bolsillo).

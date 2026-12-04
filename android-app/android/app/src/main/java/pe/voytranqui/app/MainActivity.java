@@ -7,9 +7,13 @@ import android.os.Bundle;
 
 import com.getcapacitor.BridgeActivity;
 
+import pe.voytranqui.app.auto.PluginAuto;
+
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Plugin propio para mostrar la guía en Android Auto (antes de super.onCreate, como pide Capacitor).
+        registerPlugin(PluginAuto.class);
         super.onCreate(savedInstanceState);
         // Android 13+: sin este permiso no se ve la notificación fija que mantiene la guía activa
         // con la pantalla apagada.

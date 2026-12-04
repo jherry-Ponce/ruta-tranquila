@@ -12,6 +12,7 @@ aprendiendo a manejar (auto, moto eléctrica) o va en bici/monopatín. Producci�
   El repo y el dominio de Vercel siguen con el nombre viejo; la web todavía muestra "Ruta Tranquila".
 - App Android en `android-app/` (Capacitor, id `pe.voytranqui.app`): carga la web de Vercel y agrega GPS y voz
   nativos para guiar con la pantalla apagada. Ver `android-app/README.md`.
+- Android Auto (pantalla del carro): todo lo averiguado, decidido y pendiente está en `docs/android-auto.md`.
 
 ## Comandos
 
@@ -46,6 +47,8 @@ aprendiendo a manejar (auto, moto eléctrica) o va en bici/monopatín. Producci�
 - Bici: `bonoCiclovia` en `config/tranquilidad.js`. Se ajusta el **origen** a una ciclovía solo si se sale por una avenida (`server/snap-ciclovia.js`); el **destino** nunca, porque producía rodeos largos.
 - App Android: Capacitor y no Flutter ni Kotlin, para no reescribir la app; carga la web remota para que cada push
   llegue sin reinstalar. GitHub Actions arma y firma el APK (`.github/workflows/apk.yml`); la llave nunca va al repo.
+  Excepción acordada (2026-12-04): la pantalla de Android Auto es un módulo nativo en **Java** (`auto/`), porque
+  Android Auto solo acepta apps con `androidx.car.app`. La guía la sigue calculando la web; Java solo la muestra.
 - Código web que corre dentro de la app: la web se carga remota y **no incluye `@capacitor/core`**, así que no existe
   `Capacitor.registerPlugin`; los plugins se llaman con `Capacitor.nativePromise(plugin, método, opciones)` y
   `Capacitor.nativeCallback(...)`. El WebView de Android **no tiene `speechSynthesis`**: nunca usarlo como global
@@ -163,7 +166,7 @@ aprendiendo a manejar (auto, moto eléctrica) o va en bici/monopatín. Producci�
 
 ## Android Auto y mapa del viaje (2026-12-03)
 
-- El usuario usa una pantalla de Android Auto inalámbrica. Voy Tranqui no aparece allí: Android Auto solo muestra apps hechas con la librería de autos (`androidx.car.app`). La vía elegida para ahora es "Seguir con Google Maps", que sí sale en Android Auto. Una pantalla propia de Voy Tranqui en Android Auto (Kotlin, varios días de trabajo, revisión de Google para Play Store) queda como opción para más adelante.
+- El usuario usa una pantalla de Android Auto inalámbrica. Voy Tranqui no aparece allí: Android Auto solo muestra apps hechas con la librería de autos (`androidx.car.app`). La vía elegida para ahora es "Seguir con Google Maps", que sí sale en Android Auto. El 2026-12-04 el usuario pidió además la pantalla propia: ver la sección siguiente.
 - Puntos de paso (`metrosDePaso` en `public/enlaces.js`, el mismo código para web y servidor): Google Maps solo recibe el destino y los puntos de paso, y entre uno y otro elige su propio camino. Antes iban 3 al 25/50/75 % y Maps se salía de la ruta (por ejemplo, a la Costa Verde). Ahora van a media cuadra (60 m) después de cada giro, bifurcación u óvalo. Si sobran, se quita el que deja menos hueco; pesan doble las bifurcaciones, los óvalos y salir de una avenida a una calle. Un tramo de más de 1,5 km sin puntos se parte al medio. Se omiten los primeros 100 m y los últimos 150 m.
 - Cuántos puntos: según la documentación de Maps URLs, 3 en el navegador del celular y 9 en la app de Maps. El enlace del modo viaje usa 9 en Android (`maxPuntosDePaso`, que lee el user agent; desde la app Capacitor abre la app de Maps) y 3 en otros equipos. El de la tarjeta usa 3, porque el servidor no sabe dónde se abrirá. Pendiente de probar en el carro: Maps trata cada punto como una parada y podría anunciarlas o pedir "Continuar".
 - `armarPasos` entrega además `tipo` (maniobra de ORS) y `porAvenida` (más de la mitad del paso va por avenida o vía rápida).
@@ -173,3 +176,12 @@ aprendiendo a manejar (auto, moto eléctrica) o va en bici/monopatín. Producci�
 - Puntos de paso comprobados con el mapa de vías (2026-12-03, tras un viaje real del usuario: Juan de Aliaga 457 → Parque Kennedy en moto eléctrica, ruta "más rápida"). Un relleno quedó en Pérez Araníbar a 22 m de la Bajada San Martín; Maps lo pegó a la rampa y bajó a la Costa Verde en vez de seguir por Ejército. Otros puntos caían dentro de óvalos (Federico Villarreal, Plaza Centroamérica, Óvalo de Miraflores).
   Ahora `candidatosDePasos` da para cada giro un lugar ideal y una ventana, en un óvalo después de la salida, y rellenos posibles cada 250 m. `server/puntos-paso.js` corre cada candidato dentro de su ventana, cada 15 m, hasta un lugar sin otra vía principal a menos de 40 m (ni vía rápida a menos de 60 m); la calle propia no cuenta, comparando nombres sin tildes. Si no hay lugar limpio, el candidato se descarta. La ruta entrega `puntosDePaso` ([{ m, peso, giro, lat, lon }]); `elegirPuntosDePaso` elige en el servidor (tarjeta, 3) y en el celular (viaje, 9 en Android). Solo parte tramos de más de 1,5 km, con el relleno más cercano al medio y a más de 300 m de otro punto.
   Límite: el mapa de vías solo tiene avenidas, así que no se detectan cruces entre calles tranquilas (bajo riesgo). En avenidas de doble calzada el punto queda sobre la calzada correcta, pero la otra está a 8-20 m.
+
+## Voy Tranqui en Android Auto, fase 1 (2026-12-04)
+
+- Detalle completo, cómo instalar, cómo probar y pendientes: `docs/android-auto.md`. Mantenerlo al día.
+- Aceptado por el usuario: cuenta gratuita y uso personal; se instala fuera de Play Store con "Fuentes desconocidas" en Android Auto.
+- La web (`public/viaje.js`) manda al plugin `VoyTranquiAuto` `iniciar` (al empezar y en cada recálculo), `actualizar` (cada lectura del GPS, datos de `datosParaAuto`) y `terminar`. "Terminar" en el carro llega a la web como evento `terminar`. Con un APK sin el plugin, el primer pedido falla y no se reintenta.
+- Java solo muestra: `EstadoViaje` guarda lo último, `PantallaViaje` arma la plantilla de navegación y `DibujoRuta` dibuja la ruta con tu calle hacia arriba, sin mapa de calles.
+- `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` solo sirve para uso personal: cambiarlo antes de Play Store.
+- No se puede compilar en la laptop (SDK viejo, JDK 8/15): compila GitHub Actions y los errores de Gradle salen como anotaciones.

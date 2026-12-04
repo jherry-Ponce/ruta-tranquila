@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voy Tranqui en Android Auto: app de navegación hecha con plantillas (androidx.car.app). -->
+<automotiveApp>
+    <uses name="template" />
+</automotiveApp>

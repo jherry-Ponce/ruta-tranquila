@@ -123,6 +123,23 @@ export function rumboEnRuta(P, acumulado, s, adelante = 25) {
   return ((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI + 360) % 360;
 }
 
+// Lo que se manda a la pantalla del carro (Android Auto, plugin VoyTranquiAuto de la app) con cada lectura
+// del GPS. `aviso` reemplaza la indicación cuando no hay maniobra (por ejemplo, fuera de la ruta).
+export function datosParaAuto({ siguiente = null, faltan = 0, aviso = null, lat, lon, rumbo = 0, recorrido = 0, total = 0, duracion = 0 }) {
+  const resta = Math.max(0, total - recorrido);
+  return {
+    instruccion: siguiente?.maniobra ?? aviso ?? null,
+    tipo: siguiente && Number.isInteger(siguiente.tipo) ? siguiente.tipo : null,
+    distancia: siguiente ? Math.max(0, Math.round(faltan)) : null,
+    restanteMetros: Math.round(resta),
+    restanteSegundos: total > 0 ? Math.round((duracion * resta) / total) : null,
+    lat,
+    lon,
+    rumbo: Math.round(rumbo),
+    recorrido: Math.round(recorrido),
+  };
+}
+
 // Opciones: alRecalcular(pos) recálculo manual; alDesviarse(pos) → Promise<ruta> recálculo automático;
 // alOpinar(opinion) guarda la opinión del viaje; alLlegar(medicion) recibe el tiempo real para aprender el ritmo; alTerminar() al cerrar; destino: nombre para los mensajes;
 // practica: { nivel } si es un circuito de práctica.
@@ -130,6 +147,27 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
   // La ruta se puede reemplazar a mitad de camino (recálculo automático) sin cortar la guía.
   let ruta, P, acumulado, total, pasos, criticos;
   let recorrido = 0;
+  // Android Auto: en la app, la guía también se ve en la pantalla del carro. Si el APK instalado no
+  // tiene el plugin (versiones anteriores), el primer pedido falla y no se vuelve a intentar.
+  let auto = nativo;
+  const llamarAuto = (metodo, opciones = {}) => {
+    if (!auto) return;
+    llamarNativo('VoyTranquiAuto', metodo, opciones).catch(() => {
+      auto = false;
+    });
+  };
+  let escuchaAuto = null;
+  if (auto) {
+    try {
+      // El botón "Terminar" del carro cierra el viaje como el del celular.
+      escuchaAuto = seguirNativo('VoyTranquiAuto', 'addListener', { eventName: 'terminar' }, (_, error) => {
+        if (error) auto = false;
+        else terminar(true, true);
+      });
+    } catch {
+      auto = false;
+    }
+  }
   function cargarRuta(nueva) {
     ruta = nueva;
     P = ruta.geometria.map(aXY);
@@ -139,6 +177,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
     pasos = ruta.pasos.map((p) => ({ ...p, dichoLejos: false, dichoAhora: false }));
     criticos = ruta.puntosCriticos.filter((p) => p.tipo !== 'trafico').map((p) => ({ ...p, dicho: false }));
     recorrido = 0;
+    llamarAuto('iniciar', { destino, ensayo: Boolean(ensayo), geometria: ruta.geometria });
   }
   cargarRuta(rutaInicial);
 
@@ -296,7 +335,9 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
     if (siguiendo) centrar(); // primero, porque puede girar el mapa
     girarFlecha();
 
+    const paraAuto = { lat, lon, rumbo, total, duracion: ruta.duracionSegundos ?? 0 };
     if (d > FUERA_DE_RUTA) {
+      llamarAuto('actualizar', datosParaAuto({ ...paraAuto, recorrido, aviso: recalculando ? 'Buscando otra ruta tranquila…' : 'Te saliste de la ruta' }));
       fueraDesde ??= Date.now();
       if (Date.now() - fueraDesde > 8000 && !recalculando && Date.now() - ultimoAvisoFuera > 45000) {
         ultimoAvisoFuera = Date.now();
@@ -332,8 +373,9 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
     }
 
     const siguiente = pasos.find((p) => p.inicioMetros > recorrido + 5);
-    if (!siguiente) return;
+    if (!siguiente) return llamarAuto('actualizar', datosParaAuto({ ...paraAuto, recorrido, aviso: 'Llegando a tu destino' }));
     const faltan = siguiente.inicioMetros - recorrido;
+    llamarAuto('actualizar', datosParaAuto({ ...paraAuto, recorrido, siguiente, faltan }));
     instruccion.textContent = siguiente.maniobra;
     detalle.textContent = `En ${redondear(faltan)} m${siguiente.avisos[0] ? ` · ${siguiente.avisos[0]}` : ''}`;
     let acabaDeRetomar = false;
@@ -707,6 +749,8 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
       () => capaBolsillo && salirBolsillo(),
       () => bloqueo?.release?.().catch(() => {}),
       () => cancelar && callar(),
+      () => llamarAuto('terminar'),
+      () => escuchaAuto && llamarNativo('VoyTranquiAuto', 'removeListener', { eventName: 'terminar', callbackId: escuchaAuto }).catch(() => {}),
     ]) {
       try {
         paso();

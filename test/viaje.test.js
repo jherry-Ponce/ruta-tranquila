@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { proyectarEnRuta, enlaceSeguirEnGoogle, rumboEnRuta } from '../public/viaje.js';
+import { proyectarEnRuta, enlaceSeguirEnGoogle, rumboEnRuta, datosParaAuto } from '../public/viaje.js';
 import { metrosDePaso, maxPuntosDePaso } from '../public/enlaces.js';
 
 // Ruta recta de 5 km hacia el este, con un punto cada 100 m (en metros).
@@ -94,4 +94,29 @@ test('la flecha apunta hacia donde avanza la ruta', () => {
   assert.equal(Math.round(rumboEnRuta(enL, acL, 20)), 0);
   assert.equal(Math.round(rumboEnRuta(enL, acL, 150)), 90);
   assert.equal(Math.round(rumboEnRuta(enL, acL, 200)), 90); // al final mira el último tramo
+});
+
+test('datosParaAuto: lo que ve la pantalla del carro', () => {
+  const base = { lat: -12.1, lon: -77.03, rumbo: 89.6, total: 2000, duracion: 600 };
+  const conGiro = datosParaAuto({ ...base, recorrido: 500, siguiente: { maniobra: 'Gira a la derecha en Av. Ejército', tipo: 1 }, faltan: 123.4 });
+  assert.deepEqual(conGiro, {
+    instruccion: 'Gira a la derecha en Av. Ejército',
+    tipo: 1,
+    distancia: 123,
+    restanteMetros: 1500,
+    restanteSegundos: 450, // proporcional a lo que falta
+    lat: -12.1,
+    lon: -77.03,
+    rumbo: 90,
+    recorrido: 500,
+  });
+  // Fuera de la ruta: sin maniobra, solo el aviso.
+  const fuera = datosParaAuto({ ...base, recorrido: 500, aviso: 'Te saliste de la ruta' });
+  assert.equal(fuera.instruccion, 'Te saliste de la ruta');
+  assert.equal(fuera.tipo, null);
+  assert.equal(fuera.distancia, null);
+  // Un paso sin tipo (datos viejos) no inventa una maniobra.
+  assert.equal(datosParaAuto({ ...base, siguiente: { maniobra: 'Sigue' }, faltan: 50 }).tipo, null);
+  // Nunca distancias negativas.
+  assert.equal(datosParaAuto({ ...base, recorrido: 2100 }).restanteMetros, 0);
 });

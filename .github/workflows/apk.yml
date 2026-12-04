@@ -61,7 +61,14 @@ jobs:
         working-directory: android-app/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          # Si falla, los errores van como anotación: se leen en la página del commit sin abrir el registro.
+          set -o pipefail
+          if ! ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+            errores=$(grep -E -A3 '(error:|^e: |ERROR:|What went wrong)' "$RUNNER_TEMP/gradle.log" | head -60 \
+              | tr -d '\r' | sed -e 's/%/%25/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')
+            echo "::error title=Gradle no compiló::${errores:-Sin detalle; revisa el registro.}"
+            exit 1
+          fi
           apk=$(ls app/build/outputs/apk/release/*.apk | head -1)
           mkdir -p "$RUNNER_TEMP/salida"
           cp "$apk" "$RUNNER_TEMP/salida/voy-tranqui-$VERSION_NAME.apk"
