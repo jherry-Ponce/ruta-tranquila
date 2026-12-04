@@ -205,7 +205,7 @@ Android Auto oculta las apps que no vienen de Play Store hasta que lo permites:
 ### Prueba en casa (sin manejar)
 
 1. Conecta el celular a la pantalla con el carro detenido.
-2. Abre Voy Tranqui en el celular, busca una ruta y toca **"Ensayo"**: la ruta avanza sola.
+2. Abre Voy Tranqui en el celular, busca una ruta y toca **"Ensayar recorrido"**: la ruta avanza sola. Buscar la ruta no basta: el carro solo la muestra cuando inicias el viaje ("Iniciar viaje con voz" o "Ensayar recorrido").
 3. En la pantalla del carro abre Voy Tranqui. Debe verse la indicación, la flecha, la distancia y el
    dibujo de la ruta girando.
 4. Toca **Terminar** en el carro: el viaje debe cerrarse también en el celular.
