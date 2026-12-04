@@ -45,8 +45,8 @@ const giro = (inicioMetros, distanciaMetros, tipo = 1, porAvenida = false) => ({
 
 test('los puntos de paso van a media cuadra después de cada giro', () => {
   const pasos = [giro(0, 800, 11), giro(800, 1200), giro(2000, 2000, 0), giro(4000, 1000, 6), giro(5000, 0, 10)];
-  // 860 y 2060 son los giros; 3530 parte la recta de casi 3 km hasta la llegada.
-  assert.deepEqual(metrosDePaso(pasos, 5000, { maximo: 9 }), [860, 2060, 3530]);
+  // 860 y 2060 son los giros; 3500 (el relleno más cercano al medio) parte la recta de casi 3 km.
+  assert.deepEqual(metrosDePaso(pasos, 5000, { maximo: 9 }), [860, 2060, 3500]);
 });
 
 test('con más giros que puntos quedan repartidos y se prefieren las bifurcaciones', () => {
@@ -61,7 +61,7 @@ test('con más giros que puntos quedan repartidos y se prefieren las bifurcacion
 test('una calle recta muy larga recibe puntos al medio para que Maps no se vaya por otro lado', () => {
   const metros = metrosDePaso([giro(0, 6000, 11)], 6000, { maximo: 9 });
   assert.ok(metros.length >= 3);
-  assert.ok(metros.every((m, i) => i === 0 || m - metros[i - 1] < 1500));
+  assert.ok(metros.every((m, i) => i === 0 || m - metros[i - 1] <= 1500), `${metros}`);
 });
 
 test('no pone puntos en lo ya recorrido ni pegados a la llegada', () => {

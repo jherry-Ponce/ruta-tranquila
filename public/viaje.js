@@ -1,4 +1,4 @@
-import { enlaceWhatsApp, mensajeEnCamino, mensajeLlegue, metrosDePaso, puntoEnMetros, maxPuntosDePaso } from './enlaces.js';
+import { enlaceWhatsApp, mensajeEnCamino, mensajeLlegue, candidatosDePasos, elegirPuntosDePaso, puntoEnMetros, maxPuntosDePaso } from './enlaces.js';
 
 // Modo viaje: sigue tu ubicación sobre la ruta y te guía por voz. La ubicación se queda en el celular.
 // "Ensayo" recorre la ruta solo, a velocidad rápida, para escuchar la guía antes de salir.
@@ -93,12 +93,19 @@ export function proyectarEnRuta(P, acumulado, xy, recorrido, amplia = false) {
 // Enlace para seguir lo que falta de la ruta con Google Maps, que sí guía con la pantalla apagada y se ve
 // en la pantalla del carro (Android Auto). Sin origen, Google Maps parte de la ubicación actual. Los puntos
 // de paso van en los giros clave de lo que falta: hasta 9 en Android (abre la app de Maps) y 3 en otros.
-export function enlaceSeguirEnGoogle(geometria, acumulado, recorrido, modo = 'driving', pasos = [], maximo = maxPuntosDePaso()) {
+// candidatos: los lugares que el servidor comprobó con el mapa de vías (ruta.puntosDePaso, con lat y lon);
+// sin ellos se usan las maniobras de los pasos en su lugar ideal.
+export function enlaceSeguirEnGoogle(geometria, acumulado, recorrido, modo = 'driving', pasos = [], maximo = maxPuntosDePaso(), candidatos = null) {
   const total = acumulado.at(-1);
   const fmt = ([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`;
   const q = new URLSearchParams({ api: '1', destination: fmt(geometria.at(-1)), travelmode: modo, dir_action: 'navigate' });
-  const metros = metrosDePaso(pasos, total, { desde: recorrido, maximo });
-  if (metros.length) q.set('waypoints', metros.map((m) => fmt(puntoEnMetros(geometria, acumulado, m))).join('|'));
+  const lista = candidatos ?? candidatosDePasos(pasos, total);
+  const metros = elegirPuntosDePaso(lista, total, { desde: recorrido, maximo });
+  const punto = (m) => {
+    const c = lista.find((p) => p.m === m);
+    return c?.lat !== undefined ? [c.lat, c.lon] : puntoEnMetros(geometria, acumulado, m);
+  };
+  if (metros.length) q.set('waypoints', metros.map((m) => fmt(punto(m))).join('|'));
   return `https://www.google.com/maps/dir/?${q}`;
 }
 
@@ -233,7 +240,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
   // El enlace se arma al tocarlo, con lo que falta del recorrido. Nuestra guía termina para que no
   // hablen dos voces a la vez.
   enlaceGoogle.addEventListener('click', () => {
-    enlaceGoogle.href = enlaceSeguirEnGoogle(ruta.geometria, acumulado, recorrido, modoGoogle, pasos);
+    enlaceGoogle.href = enlaceSeguirEnGoogle(ruta.geometria, acumulado, recorrido, modoGoogle, pasos, maxPuntosDePaso(), ruta.puntosDePaso);
     terminar(true);
   });
   // También en el ensayo, para probarlo en casa antes de salir.

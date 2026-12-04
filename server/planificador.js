@@ -13,7 +13,8 @@ import { medirTrafico, hayKeyTomTom, incidentesDeLaZona, zonasDeIncidentes } fro
 import { analizarRuta, tramosPorClase, PRINCIPALES } from './analisis.js';
 import { calcularPuntaje } from './puntaje.js';
 import { armarPasos, abreviar, formatoDistancia, avisoCruce } from './pasos.js';
-import { metrosDePaso, puntoEnMetros } from '../public/enlaces.js';
+import { elegirPuntosDePaso } from '../public/enlaces.js';
+import { puntosDePaso } from './puntos-paso.js';
 import { evaluarHorario } from './horario.js';
 import { aMetros, distancia, fraccionCompartida } from './geo.js';
 import { analizarGiros } from './giros.js';
@@ -180,13 +181,12 @@ function puntosCriticos(ruta, vehiculo, snapInicio) {
 
 // Enlace de la tarjeta. El servidor no sabe en qué equipo se abrirá, así que usa el máximo seguro (3, el del
 // navegador del celular). El del modo viaje (public/viaje.js) usa 9 en Android. Puntos en los giros clave.
-function enlaceGoogleMaps(ruta, pasos) {
+function enlaceGoogleMaps(ruta, candidatos) {
   const c = ruta.coordenadas;
-  const { acumulado, distancia: total } = ruta.analisis;
   const fmt = ([lon, lat]) => `${lat.toFixed(5)},${lon.toFixed(5)}`;
   const q = new URLSearchParams({ api: '1', origin: fmt(c[0]), destination: fmt(c.at(-1)), travelmode: 'driving' });
-  const metros = metrosDePaso(pasos, total);
-  if (metros.length) q.set('waypoints', metros.map((m) => fmt(puntoEnMetros(c, acumulado, m))).join('|'));
+  const elegidos = elegirPuntosDePaso(candidatos, ruta.analisis.distancia).map((m) => candidatos.find((p) => p.m === m));
+  if (elegidos.length) q.set('waypoints', elegidos.map((p) => fmt([p.lon, p.lat])).join('|'));
   return `https://www.google.com/maps/dir/?${q}`;
 }
 
@@ -231,8 +231,10 @@ export function llegadaPorAvenida(analisis) {
   return { clase: via.clase, nombre: via.via?.nombre ? abreviar(via.via.nombre) : null };
 }
 
-function formatearRuta(r, { tipos, vehiculo, snapInicio = null, duracionTotal = r.duracion }) {
+function formatearRuta(r, { tipos, vehiculo, red, snapInicio = null, duracionTotal = r.duracion }) {
   const pasos = armarPasos(r.pasos, r.coordenadas, r.analisis);
+  // Lugares comprobados para los puntos de paso de Google Maps (server/puntos-paso.js).
+  const candidatosPaso = puntosDePaso(r, pasos, red);
   return {
     id: r.origen,
     tipos,
@@ -264,7 +266,8 @@ function formatearRuta(r, { tipos, vehiculo, snapInicio = null, duracionTotal = 
     // Para pintar en el mapa qué partes van por ciclovía, calle, avenida o a pie.
     tramosPorClase: tramosPorClase(r.analisis.segmentos),
     llegadaPorAvenida: llegadaPorAvenida(r.analisis),
-    enlaceGoogleMaps: enlaceGoogleMaps(r, pasos).replace('travelmode=driving', vehiculo === 'bici' ? 'travelmode=bicycling' : 'travelmode=driving'),
+    puntosDePaso: candidatosPaso,
+    enlaceGoogleMaps: enlaceGoogleMaps(r, candidatosPaso).replace('travelmode=driving', vehiculo === 'bici' ? 'travelmode=bicycling' : 'travelmode=driving'),
   };
 }
 
@@ -462,7 +465,7 @@ export async function planificar(pedido, { red, cfg }) {
     if (r === tranquila) tipos.push('tranquila');
     if (r === rapidaFinal) tipos.push('rapida');
     if (!tipos.length) tipos.push('alternativa');
-    return formatearRuta(r, { tipos, vehiculo, snapInicio, duracionTotal: tiempoTotal(r) });
+    return formatearRuta(r, { tipos, vehiculo, red, snapInicio, duracionTotal: tiempoTotal(r) });
   });
 
   return {
@@ -576,7 +579,7 @@ export async function practicar({ origen, minutos = 20, nivel = 1, vehiculo = 'a
     resumen,
     siguienteSemilla: semilla + CIRCUITOS_POR_NIVEL,
     girosIzquierda: izquierdas(elegida),
-    ruta: formatearRuta(elegida, { tipos: ['practica'], vehiculo }),
+    ruta: formatearRuta(elegida, { tipos: ['practica'], vehiculo, red }),
   };
 }
 
