@@ -166,21 +166,31 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
     zIndexOffset: 1000,
   }).addTo(mapa);
   let rumbo = rumboEnRuta(P, acumulado, 0);
-  let rumboMostrado = rumbo; // acumulado sin cortar en 360, para que la flecha gire por el lado corto
+  // Giro del mapa (plugin leaflet-rotate; si no cargó, el mapa queda con el norte arriba). El plugin gira el
+  // mapa `bearing` grados en sentido horario, así que para que tu calle quede hacia arriba va 360 − rumbo.
+  const puedeGirar = typeof mapa.setBearing === 'function';
+  const giroMapa = () => (puedeGirar ? mapa.getBearing() : 0);
+  // Dirección de avance tal como se ve en la pantalla (0 = hacia arriba).
+  const rumboEnPantalla = () => rumbo + giroMapa();
+  let rumboMostrado = rumboEnPantalla(); // acumulado sin cortar en 360, para que la flecha gire por el lado corto
   let ultimoXY = null;
   function girarFlecha() {
-    rumboMostrado += ((((rumbo - rumboMostrado) % 360) + 540) % 360) - 180;
+    rumboMostrado += ((((rumboEnPantalla() - rumboMostrado) % 360) + 540) % 360) - 180;
     const svg = marcador.getElement()?.querySelector('svg');
     if (svg) svg.style.transform = `rotate(${rumboMostrado}deg)`;
   }
   girarFlecha();
 
-  // Seguir tu posición (como Google Maps): el mapa te mantiene a la vista, algo atrás del centro para ver
-  // más camino por delante, y nunca detrás de la barra del viaje. Si mueves el mapa con el dedo deja de
-  // seguirte y aparece "Centrar" para volver.
+  // Seguir tu posición (como Google Maps): el mapa gira para que la calle por la que vas quede hacia arriba,
+  // te mantiene a la vista, algo atrás del centro para ver más camino por delante, y nunca detrás de la barra
+  // del viaje. Si mueves el mapa con el dedo deja de seguirte y aparece "Centrar" para volver.
   let siguiendo = true;
   function centrar(animar = true) {
     if (!posicionActual) return;
+    if (puedeGirar) {
+      const giro = (360 - rumbo) % 360;
+      if (Math.abs(((giro - mapa.getBearing() + 540) % 360) - 180) > 2) mapa.setBearing(giro);
+    }
     const tam = mapa.getSize();
     const rMapa = mapa.getContainer().getBoundingClientRect();
     const rCaja = caja.getBoundingClientRect();
@@ -189,7 +199,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
       if (rCaja.width >= rMapa.width * 0.8) y1 = Math.max(tam.y * 0.4, Math.min(tam.y, rCaja.top - rMapa.top));
       else x0 = Math.min(tam.x * 0.6, Math.max(0, rCaja.right - rMapa.left)); // escritorio: barra a la izquierda
     }
-    const rad = (rumbo * Math.PI) / 180;
+    const rad = (rumboEnPantalla() * Math.PI) / 180;
     const corrimiento = 0.25 * Math.min(x1 - x0, y1 - y0);
     const objetivo = L.point((x0 + x1) / 2 - Math.sin(rad) * corrimiento, (y0 + y1) / 2 + Math.cos(rad) * corrimiento);
     const actual = mapa.latLngToContainerPoint([posicionActual.lat, posicionActual.lon]);
@@ -202,6 +212,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
     botonCentrar.hidden = true;
     if (mapa.getZoom() < 16) mapa.setZoom(17, { animate: false });
     centrar(false);
+    girarFlecha();
   });
   const alMoverConElDedo = () => {
     siguiendo = false;
@@ -275,8 +286,8 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
     else if (ultimoXY && Math.hypot(xy[0] - ultimoXY[0], xy[1] - ultimoXY[1]) > 8)
       rumbo = ((Math.atan2(xy[0] - ultimoXY[0], xy[1] - ultimoXY[1]) * 180) / Math.PI + 360) % 360;
     if (!ultimoXY || Math.hypot(xy[0] - ultimoXY[0], xy[1] - ultimoXY[1]) > 8) ultimoXY = xy;
+    if (siguiendo) centrar(); // primero, porque puede girar el mapa
     girarFlecha();
-    if (siguiendo) centrar();
 
     if (d > FUERA_DE_RUTA) {
       fueraDesde ??= Date.now();
@@ -701,6 +712,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
   function cerrar() {
     marcador.remove();
     mapa.off('dragstart', alMoverConElDedo);
+    if (puedeGirar) mapa.setBearing(0); // fuera del viaje, el norte vuelve arriba
     caja.hidden = true;
     caja.classList.remove('viaje-opinion');
     try {

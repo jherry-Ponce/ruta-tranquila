@@ -97,7 +97,9 @@ function formatoTiempo(segundos) {
 
 // ----- Mapa -----
 
-const mapa = L.map('mapa').setView(LIMA, 12);
+// rotate: el modo viaje gira el mapa en el sentido de avance (plugin leaflet-rotate). Fuera del viaje queda
+// con el norte arriba y no se gira con los dedos, para no confundir.
+const mapa = L.map('mapa', { rotate: true, rotateControl: false, touchRotate: false, shiftKeyRotate: false }).setView(LIMA, 12);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">colaboradores de OpenStreetMap</a>',
