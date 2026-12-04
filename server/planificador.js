@@ -13,6 +13,7 @@ import { medirTrafico, hayKeyTomTom, incidentesDeLaZona, zonasDeIncidentes } fro
 import { analizarRuta, tramosPorClase, PRINCIPALES } from './analisis.js';
 import { calcularPuntaje } from './puntaje.js';
 import { armarPasos, abreviar, formatoDistancia, avisoCruce } from './pasos.js';
+import { metrosDePaso, puntoEnMetros } from '../public/enlaces.js';
 import { evaluarHorario } from './horario.js';
 import { aMetros, distancia, fraccionCompartida } from './geo.js';
 import { analizarGiros } from './giros.js';
@@ -177,16 +178,15 @@ function puntosCriticos(ruta, vehiculo, snapInicio) {
   return lista.sort((a, b) => a.km - b.km).map((p) => ({ ...p, metros: Math.round(p.km * 1000), km: Math.round(p.km * 10) / 10 }));
 }
 
-function enlaceGoogleMaps(ruta) {
+// Enlace de la tarjeta. El servidor no sabe en qué equipo se abrirá, así que usa el máximo seguro (3, el del
+// navegador del celular). El del modo viaje (public/viaje.js) usa 9 en Android. Puntos en los giros clave.
+function enlaceGoogleMaps(ruta, pasos) {
   const c = ruta.coordenadas;
   const { acumulado, distancia: total } = ruta.analisis;
   const fmt = ([lon, lat]) => `${lat.toFixed(5)},${lon.toFixed(5)}`;
   const q = new URLSearchParams({ api: '1', origin: fmt(c[0]), destination: fmt(c.at(-1)), travelmode: 'driving' });
-  // En el navegador del celular Google Maps acepta como máximo 3 puntos de paso.
-  if (total > 1500) {
-    const puntos = [0.25, 0.5, 0.75].map((f) => c[Math.max(0, acumulado.findIndex((s) => s >= f * total))]);
-    q.set('waypoints', puntos.map(fmt).join('|'));
-  }
+  const metros = metrosDePaso(pasos, total);
+  if (metros.length) q.set('waypoints', metros.map((m) => fmt(puntoEnMetros(c, acumulado, m))).join('|'));
   return `https://www.google.com/maps/dir/?${q}`;
 }
 
@@ -232,6 +232,7 @@ export function llegadaPorAvenida(analisis) {
 }
 
 function formatearRuta(r, { tipos, vehiculo, snapInicio = null, duracionTotal = r.duracion }) {
+  const pasos = armarPasos(r.pasos, r.coordenadas, r.analisis);
   return {
     id: r.origen,
     tipos,
@@ -258,12 +259,12 @@ function formatearRuta(r, { tipos, vehiculo, snapInicio = null, duracionTotal = 
           ]),
         }
       : null,
-    pasos: armarPasos(r.pasos, r.coordenadas, r.analisis),
+    pasos,
     geometria: r.coordenadas.map(([lon, lat]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))]),
     // Para pintar en el mapa qué partes van por ciclovía, calle, avenida o a pie.
     tramosPorClase: tramosPorClase(r.analisis.segmentos),
     llegadaPorAvenida: llegadaPorAvenida(r.analisis),
-    enlaceGoogleMaps: enlaceGoogleMaps(r).replace('travelmode=driving', vehiculo === 'bici' ? 'travelmode=bicycling' : 'travelmode=driving'),
+    enlaceGoogleMaps: enlaceGoogleMaps(r, pasos).replace('travelmode=driving', vehiculo === 'bici' ? 'travelmode=bicycling' : 'travelmode=driving'),
   };
 }
 

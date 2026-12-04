@@ -1,4 +1,4 @@
-import { enlaceWhatsApp, mensajeEnCamino, mensajeLlegue } from './enlaces.js';
+import { enlaceWhatsApp, mensajeEnCamino, mensajeLlegue, metrosDePaso, puntoEnMetros, maxPuntosDePaso } from './enlaces.js';
 
 // Modo viaje: sigue tu ubicación sobre la ruta y te guía por voz. La ubicación se queda en el celular.
 // "Ensayo" recorre la ruta solo, a velocidad rápida, para escuchar la guía antes de salir.
@@ -90,19 +90,30 @@ export function proyectarEnRuta(P, acumulado, xy, recorrido, amplia = false) {
   return mejor;
 }
 
-// Enlace para seguir lo que falta de la ruta con Google Maps, que sí guía con la pantalla apagada.
-// Sin origen, Google Maps parte de la ubicación actual; hasta 3 puntos de paso (el límite en el
-// celular) lo mantienen sobre el recorrido tranquilo.
-export function enlaceSeguirEnGoogle(geometria, acumulado, recorrido, modo = 'driving') {
+// Enlace para seguir lo que falta de la ruta con Google Maps, que sí guía con la pantalla apagada y se ve
+// en la pantalla del carro (Android Auto). Sin origen, Google Maps parte de la ubicación actual. Los puntos
+// de paso van en los giros clave de lo que falta: hasta 9 en Android (abre la app de Maps) y 3 en otros.
+export function enlaceSeguirEnGoogle(geometria, acumulado, recorrido, modo = 'driving', pasos = [], maximo = maxPuntosDePaso()) {
   const total = acumulado.at(-1);
   const fmt = ([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`;
   const q = new URLSearchParams({ api: '1', destination: fmt(geometria.at(-1)), travelmode: modo, dir_action: 'navigate' });
-  const falta = total - recorrido;
-  if (falta > 1500) {
-    const puntos = [0.25, 0.5, 0.75].map((f) => geometria[Math.max(0, acumulado.findIndex((a) => a >= recorrido + f * falta))]);
-    q.set('waypoints', puntos.map(fmt).join('|'));
-  }
+  const metros = metrosDePaso(pasos, total, { desde: recorrido, maximo });
+  if (metros.length) q.set('waypoints', metros.map((m) => fmt(puntoEnMetros(geometria, acumulado, m))).join('|'));
   return `https://www.google.com/maps/dir/?${q}`;
+}
+
+// Hacia dónde avanza la ruta en el metro `s` (grados: 0 = norte, 90 = este), mirando unos metros adelante
+// para que la flecha no tiemble en cada vértice. P en metros [x este, y norte].
+export function rumboEnRuta(P, acumulado, s, adelante = 25) {
+  const total = acumulado.at(-1);
+  const punto = (m) => {
+    const i = Math.max(0, Math.min(P.length - 2, acumulado.findIndex((a) => a >= m) - 1));
+    const t = Math.max(0, Math.min(1, (m - acumulado[i]) / (acumulado[i + 1] - acumulado[i] || 1)));
+    return [P[i][0] + t * (P[i + 1][0] - P[i][0]), P[i][1] + t * (P[i + 1][1] - P[i][1])];
+  };
+  const desde = Math.max(0, Math.min(s, total - adelante));
+  const [a, b] = [punto(desde), punto(Math.min(total, desde + adelante))];
+  return ((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI + 360) % 360;
 }
 
 // Opciones: alRecalcular(pos) recálculo manual; alDesviarse(pos) → Promise<ruta> recálculo automático;
@@ -142,7 +153,61 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
   let avance = null;
   let ultimoAtasco = 0;
   let atascosDetectados = 0;
-  const marcador = L.circleMarker(rutaInicial.geometria[0], { radius: 9, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(mapa);
+  // Tu posición es una flecha que apunta hacia donde vas, como en los navegadores del auto.
+  const marcador = L.marker(rutaInicial.geometria[0], {
+    icon: L.divIcon({
+      className: 'flecha-viaje',
+      html: '<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><path d="M22 9l9 23-9-5-9 5z"/></svg>',
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    }),
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1000,
+  }).addTo(mapa);
+  let rumbo = rumboEnRuta(P, acumulado, 0);
+  let rumboMostrado = rumbo; // acumulado sin cortar en 360, para que la flecha gire por el lado corto
+  let ultimoXY = null;
+  function girarFlecha() {
+    rumboMostrado += ((((rumbo - rumboMostrado) % 360) + 540) % 360) - 180;
+    const svg = marcador.getElement()?.querySelector('svg');
+    if (svg) svg.style.transform = `rotate(${rumboMostrado}deg)`;
+  }
+  girarFlecha();
+
+  // Seguir tu posición (como Google Maps): el mapa te mantiene a la vista, algo atrás del centro para ver
+  // más camino por delante, y nunca detrás de la barra del viaje. Si mueves el mapa con el dedo deja de
+  // seguirte y aparece "Centrar" para volver.
+  let siguiendo = true;
+  function centrar(animar = true) {
+    if (!posicionActual) return;
+    const tam = mapa.getSize();
+    const rMapa = mapa.getContainer().getBoundingClientRect();
+    const rCaja = caja.getBoundingClientRect();
+    let [x0, y0, x1, y1] = [0, 0, tam.x, tam.y];
+    if (!caja.hidden && rCaja.height) {
+      if (rCaja.width >= rMapa.width * 0.8) y1 = Math.max(tam.y * 0.4, Math.min(tam.y, rCaja.top - rMapa.top));
+      else x0 = Math.min(tam.x * 0.6, Math.max(0, rCaja.right - rMapa.left)); // escritorio: barra a la izquierda
+    }
+    const rad = (rumbo * Math.PI) / 180;
+    const corrimiento = 0.25 * Math.min(x1 - x0, y1 - y0);
+    const objetivo = L.point((x0 + x1) / 2 - Math.sin(rad) * corrimiento, (y0 + y1) / 2 + Math.cos(rad) * corrimiento);
+    const actual = mapa.latLngToContainerPoint([posicionActual.lat, posicionActual.lon]);
+    mapa.panBy(actual.subtract(objetivo), { animate: animar, duration: 0.5 });
+  }
+  const botonCentrar = el('button', { type: 'button', class: 'viaje-centrar', hidden: true, 'aria-label': 'Centrar el mapa en tu ubicación' });
+  botonCentrar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 18-7-4-7 4z"/></svg><span>Centrar</span>';
+  botonCentrar.addEventListener('click', () => {
+    siguiendo = true;
+    botonCentrar.hidden = true;
+    if (mapa.getZoom() < 16) mapa.setZoom(17, { animate: false });
+    centrar(false);
+  });
+  const alMoverConElDedo = () => {
+    siguiendo = false;
+    botonCentrar.hidden = false;
+  };
+  mapa.on('dragstart', alMoverConElDedo);
 
   const caja = document.getElementById('viaje');
   const instruccion = el('p', { class: 'viaje-instruccion' }, 'Preparando…');
@@ -157,7 +222,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
   // El enlace se arma al tocarlo, con lo que falta del recorrido. Nuestra guía termina para que no
   // hablen dos voces a la vez.
   enlaceGoogle.addEventListener('click', () => {
-    enlaceGoogle.href = enlaceSeguirEnGoogle(ruta.geometria, acumulado, recorrido, modoGoogle);
+    enlaceGoogle.href = enlaceSeguirEnGoogle(ruta.geometria, acumulado, recorrido, modoGoogle, pasos);
     terminar(true);
   });
   // También en el ensayo, para probarlo en casa antes de salir.
@@ -190,6 +255,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
       el('button', { type: 'button', class: 'boton-principal', onclick: () => terminar(true, true) }, 'Terminar'),
     ),
     ...(ensayo ? [] : [enlaceGoogle]),
+    botonCentrar,
   );
   caja.hidden = false;
   let posicionActual = null;
@@ -201,9 +267,16 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
     if (ultimaUbicacion && ahora - ultimaUbicacion > 120_000) huboPausa = true; // p. ej. pantalla apagada en la web
     ultimaUbicacion = ahora;
     marcador.setLatLng([lat, lon]);
-    mapa.panTo([lat, lon], { animate: true });
-    const { d, s } = proyectarEnRuta(P, acumulado, aXY([lat, lon]), recorrido, buscarEnTodo);
+    const xy = aXY([lat, lon]);
+    const { d, s } = proyectarEnRuta(P, acumulado, xy, recorrido, buscarEnTodo);
     buscarEnTodo = false;
+    // Sobre la ruta, la flecha sigue su dirección (estable aunque el GPS salte); fuera de ella, la de tu avance.
+    if (d <= FUERA_DE_RUTA) rumbo = rumboEnRuta(P, acumulado, Math.max(recorrido, s));
+    else if (ultimoXY && Math.hypot(xy[0] - ultimoXY[0], xy[1] - ultimoXY[1]) > 8)
+      rumbo = ((Math.atan2(xy[0] - ultimoXY[0], xy[1] - ultimoXY[1]) * 180) / Math.PI + 360) % 360;
+    if (!ultimoXY || Math.hypot(xy[0] - ultimoXY[0], xy[1] - ultimoXY[1]) > 8) ultimoXY = xy;
+    girarFlecha();
+    if (siguiendo) centrar();
 
     if (d > FUERA_DE_RUTA) {
       fueraDesde ??= Date.now();
@@ -627,6 +700,7 @@ export function iniciarViaje(rutaInicial, { mapa, el, ensayo, alRecalcular, alTe
 
   function cerrar() {
     marcador.remove();
+    mapa.off('dragstart', alMoverConElDedo);
     caja.hidden = true;
     caja.classList.remove('viaje-opinion');
     try {

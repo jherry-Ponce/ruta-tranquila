@@ -84,6 +84,8 @@ export function armarPasos(pasosOrs, coordenadas, analisis) {
 
     const [lon, lat] = coordenadas[desde];
     // maniobra e inicioMetros sirven a la guía por voz del modo viaje.
-    return { texto, maniobra, inicioMetros: Math.round(inicio), distanciaMetros: Math.round(paso.distance), avisos, lat, lon };
+    // tipo y porAvenida sirven para elegir los puntos de paso del enlace a Google Maps (public/enlaces.js).
+    const porAvenida = (metros.autopista ?? 0) + grande + mediana > (paso.distance ?? 0) / 2;
+    return { texto, maniobra, inicioMetros: Math.round(inicio), distanciaMetros: Math.round(paso.distance), tipo: paso.type, porAvenida, avisos, lat, lon };
   });
 }
