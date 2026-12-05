@@ -211,14 +211,23 @@ Resultado de la primera prueba: con el APK 1.0.5 instalado y "Fuentes desconocid
   `androidx.car.app.CarAppService` y la categoría `NAVIGATION`, los permisos `NAVIGATION_TEMPLATES` y
   `ACCESS_SURFACE`, `com.google.android.gms.car.application` → `automotive_app_desc` y
   `minCarApiLevel` 1.
-- La causa probable: según el README de UnknownAuto y varios foros, Android Auto **solo muestra una app
+- La causa: según el README de UnknownAuto y varios foros, Android Auto **solo muestra una app
   hecha con `androidx.car.app` si Android la registra como instalada desde Google Play**. "Fuentes
   desconocidas" solo sirve para apps de música, mensajes y otras categorías viejas. Esa marca de
-  instalador solo se pone al instalar.
-  No hay documento oficial de Google que lo diga; se confirmaría leyendo el registro de Android Auto
-  por cable (`adb logcat`, paquete `com.google.android.projection.gearhead`).
-- `adb install -i com.android.vending` / `pm install -i com.android.vending` solo cambia el nombre del
-  instalador. Según el README de UnknownAuto, eso no basta para Android Auto desde Android 11.
+  instalador solo se pone al instalar. No hay documento oficial de Google que lo diga.
+- **Confirmado por cable el 2026-12-05** (Galaxy S25 Ultra SM-S938B, Android 17, Android Auto
+  18.1.664444). El Bloqueador automático de Samsung impide la depuración USB: hay que apagarlo.
+  - `adb shell dumpsys activity service com.google.android.projection.gearhead`, sección
+    `CarProjectionValidator`, muestra `unknownSourcesEnabled=true` y aun así
+    `pkg=pe.voytranqui.app error=PACKAGE_FAILED_ALL_CHECKS`.
+  - En `adb logcat`, al conectar:
+    `Finsky: PlayGearheadService pe.voytranqui.app, app owners empty` y luego
+    `CAR.VALIDATOR: Package DENIED; failed all other checks [pe.voytranqui.app]`. Android Auto le
+    pregunta a Play Store si conoce la app, y Play no la tiene.
+- **Probado y no basta:** `adb install -r -i com.android.vending voy.apk` (conserva los datos). Deja
+  `installerPackageName=com.android.vending`, pero `initiatingPackageName=com.android.shell`, y Android
+  Auto la sigue rechazando aun después de forzar su cierre. El README de UnknownAuto ya lo advertía para
+  Android 11 y posteriores. La app quedó instalada así; no afecta su uso.
 
 Opciones:
 
@@ -261,4 +270,5 @@ carro, si la llegada estimada es razonable y si algo se congela.
 | 2026-12-03 | `0b4a361` | El mapa del viaje gira con tu calle (`leaflet-rotate`, GPL aceptada). |
 | 2026-12-03 | `e7cde3a` | Puntos de paso lejos de rampas y óvalos: Maps ya no baja a la Costa Verde. |
 | 2026-12-04 | `a92d2ba` | Fase 1 de Android Auto: guía y dibujo de la ruta en la pantalla del carro. |
-| 2026-12-05 | (este) | Primera prueba: la app no aparece; Android Auto exige instalación desde Play. |
+| 2026-12-05 | `32ab07b` | Primera prueba: la app no aparece; Android Auto exige instalación desde Play. |
+| 2026-12-05 | (este) | Confirmado por cable con el registro de Android Auto; cambiar solo el instalador no basta. |
