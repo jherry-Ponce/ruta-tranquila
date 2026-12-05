@@ -202,6 +202,35 @@ Android Auto oculta las apps que no vienen de Play Store hasta que lo permites:
 4. Desconecta y vuelve a conectar el celular a la pantalla. En el menú de apps del carro debería
    aparecer **Voy Tranqui** (si no, en Android Auto → "Personalizar el selector" puede estar oculta).
 
+### Si no aparece: Android Auto pide que venga de Play Store (2026-12-05)
+
+Resultado de la primera prueba: con el APK 1.0.5 instalado y "Fuentes desconocidas" activo, Voy Tranqui
+**no aparece** en "Personalizar selector" ni en el carro.
+
+- El APK está bien armado (revisado con `aapt2`). Tiene el servicio exportado con la acción
+  `androidx.car.app.CarAppService` y la categoría `NAVIGATION`, los permisos `NAVIGATION_TEMPLATES` y
+  `ACCESS_SURFACE`, `com.google.android.gms.car.application` → `automotive_app_desc` y
+  `minCarApiLevel` 1.
+- La causa probable: según el README de UnknownAuto y varios foros, Android Auto **solo muestra una app
+  hecha con `androidx.car.app` si Android la registra como instalada desde Google Play**. "Fuentes
+  desconocidas" solo sirve para apps de música, mensajes y otras categorías viejas. Esa marca de
+  instalador solo se pone al instalar.
+  No hay documento oficial de Google que lo diga; se confirmaría leyendo el registro de Android Auto
+  por cable (`adb logcat`, paquete `com.google.android.projection.gearhead`).
+- `adb install -i com.android.vending` / `pm install -i com.android.vending` solo cambia el nombre del
+  instalador. Según el README de UnknownAuto, eso no basta para Android Auto desde Android 11.
+
+Opciones:
+
+| Opción | Costo | Cómo | Contras |
+|---|---|---|---|
+| A. UnknownAuto + Shizuku | Gratis | Apps de código abierto (UnknownAuto, MIT) que instalan el APK con la marca de Play usando la depuración inalámbrica del propio celular, sin PC ni root (Android 11+). | Programa de terceros con permisos de depuración. Hay que volver a activar Shizuku tras reiniciar. Cada APK nuevo debe instalarse por UnknownAuto, no tocándolo. |
+| B. Prueba interna de Google Play | USD 25 una vez | Cuenta de desarrollador y pista de "prueba interna": se instala desde Play y se actualiza solo. | Pago. Es lo mismo que haría falta para publicar (fase 3). |
+| C. Quedarse con "Seguir con Google Maps" | Gratis | Ya funciona en el carro. | No se ve la guía propia de Voy Tranqui. |
+
+Fuentes: https://github.com/GitMag/UnknownAuto ;
+https://www.androidauthority.com/sideload-apps-on-android-auto-3681820/ .
+
 ### Prueba en casa (sin manejar)
 
 1. Conecta el celular a la pantalla con el carro detenido.
@@ -215,7 +244,8 @@ carro, si la llegada estimada es razonable y si algo se congela.
 
 ## 6. Pendientes y riesgos
 
-- [ ] Probar la fase 1 en el carro (sección 5) y anotar el resultado aquí.
+- [ ] Probar la fase 1 en el carro (sección 5) y anotar el resultado aquí. Primera prueba (2026-12-05):
+      la app no aparece en Android Auto; elegir cómo instalarla "como de Play" (sección 5, opciones A-C).
 - [ ] Probar "Seguir con Google Maps" con los puntos nuevos en el viaje a Parque Kennedy: que siga por
       Ejército y ver cómo anuncia Maps los puntos de paso.
 - [ ] Fase 2: mapa de calles de fondo. Debe ser gratis: los mapas de OpenStreetMap no admiten uso intensivo.
@@ -230,4 +260,5 @@ carro, si la llegada estimada es razonable y si algo se congela.
 | 2026-12-03 | `ae5cdcf` | Seguir con Google Maps con puntos tras cada giro; flecha y "Centrar" en el mapa del viaje. |
 | 2026-12-03 | `0b4a361` | El mapa del viaje gira con tu calle (`leaflet-rotate`, GPL aceptada). |
 | 2026-12-03 | `e7cde3a` | Puntos de paso lejos de rampas y óvalos: Maps ya no baja a la Costa Verde. |
-| 2026-12-04 | (este) | Fase 1 de Android Auto: guía y dibujo de la ruta en la pantalla del carro. |
+| 2026-12-04 | `a92d2ba` | Fase 1 de Android Auto: guía y dibujo de la ruta en la pantalla del carro. |
+| 2026-12-05 | (este) | Primera prueba: la app no aparece; Android Auto exige instalación desde Play. |
