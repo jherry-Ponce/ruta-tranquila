@@ -49,6 +49,9 @@ aprendiendo a manejar (auto, moto eléctrica) o va en bici/monopatín. Producci�
   llegue sin reinstalar. GitHub Actions arma y firma el APK (`.github/workflows/apk.yml`); la llave nunca va al repo.
   Excepción acordada (2026-12-04): la pantalla de Android Auto es un módulo nativo en **Java** (`auto/`), porque
   Android Auto solo acepta apps con `androidx.car.app`. La guía la sigue calculando la web; Java solo la muestra.
+  Fase 2 (elegida por el usuario el 2026-12-05): el fondo del carro es un mapa de **OpenFreeMap** (gratis, sin key ni
+  límite de uso, atribución obligatoria) dibujado con **MapLibre** (`org.maplibre.gl:android-sdk-opengl`, BSD-2), solo en
+  la app Android. Si no carga, vuelve al dibujo de la fase 1. Detalle en `docs/android-auto.md`.
 - Código web que corre dentro de la app: la web se carga remota y **no incluye `@capacitor/core`**, así que no existe
   `Capacitor.registerPlugin`; los plugins se llaman con `Capacitor.nativePromise(plugin, método, opciones)` y
   `Capacitor.nativeCallback(...)`. El WebView de Android **no tiene `speechSynthesis`**: nunca usarlo como global

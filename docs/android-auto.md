@@ -117,7 +117,7 @@ Requisitos que se aceptaron (2026-12-04): la cuenta de Google del usuario es gra
 | Fase | Qué muestra el carro | Estado |
 |---|---|---|
 | **1** | La próxima indicación (la misma que dice la voz) con su flecha y la distancia, el tiempo y los km que faltan, y de fondo **el dibujo de la ruta** con tu flecha y tu calle hacia arriba, **sin mapa de calles**. El viaje se elige y se inicia en el celular. Botón "Terminar" en el carro. | Hecha (código), falta probar en el carro |
-| 2 | Mapa de calles de fondo. Necesita un proveedor de mapas con plan gratis o dibujar las calles de OSM sin conexión. | Pendiente |
+| **2** | Mapa de calles de fondo (OpenFreeMap con MapLibre), con la ruta encima, inclinado como en los navegadores y con tu calle hacia arriba. De noche, mapa oscuro. | Hecha (código), falta probar en el carro |
 | 3 | Elegir destino desde el carro (favoritos, recientes) y publicar en Play Store: anfitriones permitidos, revisión de Google, licencia del plugin del mapa. | Pendiente |
 
 ### Cómo funciona la fase 1
@@ -169,7 +169,8 @@ llegada, 11 salida, 12/13 mantente a la izquierda/derecha.
 
 ### Límites conocidos de la fase 1
 
-- **Sin mapa de calles**: solo la línea de la ruta. Dibujar calles es la fase 2.
+- **Sin mapa de calles**: solo la línea de la ruta. Resuelto en la fase 2 (abajo); el dibujo de la fase 1 queda como
+  respaldo.
 - **La voz** sale del celular (texto a voz de Android). Con Android Auto debería oírse por los
   parlantes del carro, pero no está probado.
 - **El viaje se inicia en el celular.** Sin viaje activo, el carro muestra "Elige tu ruta en el celular".
@@ -179,6 +180,32 @@ llegada, 11 salida, 12/13 mantente a la izquierda/derecha.
   para uso personal. **Antes de Play Store hay que cambiarlo** por la lista de anfitriones de Google.
 - No se puede compilar en la laptop: el SDK de Android es viejo y el JDK es 8/15. Compila GitHub
   Actions; si falla, los errores salen como anotaciones del paso "Compilar APK".
+
+### Fase 2: mapa de calles (2026-12-05)
+
+Elegida por el usuario entre tres opciones (B: dibujar calles propias desde OSM; C: imágenes de mapa, descartada porque
+al girar el mapa los nombres quedan de costado y los proveedores gratis tienen cupos o no admiten este uso).
+
+- **Mapas:** OpenFreeMap (https://openfreemap.org). Según su repositorio, el servicio público no tiene límite de vistas
+  ni de pedidos, ni registro, keys o cookies. Pide la atribución "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+  fuera de su cliente web; va abajo a la derecha de la pantalla del carro. Estilos: `liberty` de día y `dark` de noche
+  (según `CarContext.isDarkMode()`). Servicio "tal cual", sin garantías: si se cae, se ve el respaldo.
+- **Librería:** MapLibre Native `org.maplibre.gl:android-sdk-opengl:13.8.0` (BSD-2), en `variables.gradle` y
+  `app/build.gradle`. Se usa la variante OpenGL porque la `android-sdk` 13.x exige Vulkan. Solo se empaquetan
+  `arm64-v8a` y `armeabi-v7a`, comprimidas (`useLegacyPackaging`); el APK crece unos 10 MB.
+- **Cómo se dibuja** (`auto/MapaAuto.java`): Android Auto da una superficie; se crea una pantalla virtual
+  (`VirtualDisplay`) sobre ella y una `Presentation` con un `MapView`, como en la guía "Draw maps" de Google.
+  - La ruta va en tres capas GeoJSON (recorrido gris, lo que falta en verde con borde, destino rojo), debajo de los
+    nombres de las calles.
+  - Tu flecha es una vista encima del mapa, fija en el mismo punto que en la fase 1 (centro de la zona libre, al 72 %
+    de su alto).
+  - La cámara pone ese punto en tu posición con márgenes (`padding`), zoom 17, inclinación 45° y rumbo = tu sentido,
+    y se mueve suave en 0,9 s entre lecturas del GPS.
+  - Sin viaje: Lima (zoom 11) o tu última posición, con el norte arriba.
+- **Respaldo:** si MapLibre no se puede crear o el mapa no carga (`onDidFailLoadingMap`, por ejemplo sin internet),
+  se libera la pantalla virtual y se vuelve a `DibujoRuta` hasta que se cierre la app en el carro.
+- **Datos móviles:** el mapa se descarga mientras manejas, con la caché propia de MapLibre.
+- Compilado en la laptop con `javac` (JDK 15) contra las librerías reales antes de subirlo; el APK lo arma GitHub.
 
 ## 5. Cómo instalar y probar
 
@@ -304,7 +331,7 @@ carro, si la llegada estimada es razonable y si algo se congela.
 - [ ] Volver a activar el Bloqueador automático de Samsung después de usar el cable.
 - [ ] Probar "Seguir con Google Maps" con los puntos nuevos en el viaje a Parque Kennedy: que siga por
       Ejército y ver cómo anuncia Maps los puntos de paso.
-- [ ] Fase 2: mapa de calles de fondo. Debe ser gratis: los mapas de OpenStreetMap no admiten uso intensivo.
+- [ ] Fase 2: probar el mapa en el carro (de día y de noche, y sin datos para ver el respaldo).
 - [ ] Fase 3: destino desde el carro y Play Store.
 - [ ] Antes de Play Store o de cobrar: cambiar `HostValidator`, revisar la licencia GPL de
       `leaflet-rotate`, revisar las condiciones de TomTom y pagar la cuenta de desarrollador (USD 25).
@@ -319,4 +346,5 @@ carro, si la llegada estimada es razonable y si algo se congela.
 | 2026-12-04 | `a92d2ba` | Fase 1 de Android Auto: guía y dibujo de la ruta en la pantalla del carro. |
 | 2026-12-05 | `32ab07b` | Primera prueba: la app no aparece; Android Auto exige instalación desde Play. |
 | 2026-12-05 | `4de803c` | Confirmado por cable con el registro de Android Auto; cambiar solo el instalador no basta. |
-| 2026-12-05 | (este) | Instalada con UnknownAuto (sin Shizuku): Android Auto ya acepta la app. |
+| 2026-12-05 | `ba784ad` | Instalada con UnknownAuto (sin Shizuku): Android Auto ya acepta la app. |
+| 2026-12-05 | (este) | Fase 2: mapa de calles de OpenFreeMap con MapLibre en la pantalla del carro. |

@@ -28,17 +28,19 @@ import pe.voytranqui.app.R;
 
 /**
  * Pantalla de Voy Tranqui en el carro: arriba la próxima indicación (la misma que dice la voz), abajo el
- * tiempo y la distancia que faltan, y de fondo el dibujo de la ruta con tu flecha, con tu calle hacia arriba.
+ * tiempo y la distancia que faltan, y de fondo el mapa de calles (MapaAuto) con la ruta y tu flecha, con tu
+ * calle hacia arriba.
  */
 public class PantallaViaje extends Screen implements EstadoViaje.Oyente {
 
-    private final DibujoRuta dibujo = new DibujoRuta();
+    private final MapaAuto mapa;
     private final NavigationManager navegacion;
     private boolean navegando;
 
     public PantallaViaje(@NonNull CarContext carContext) {
         super(carContext);
-        carContext.getCarService(AppManager.class).setSurfaceCallback(dibujo);
+        mapa = new MapaAuto(carContext);
+        carContext.getCarService(AppManager.class).setSurfaceCallback(mapa);
         navegacion = carContext.getCarService(NavigationManager.class);
         navegacion.setNavigationManagerCallback(new NavigationManagerCallback() {
             @Override
@@ -73,7 +75,7 @@ public class PantallaViaje extends Screen implements EstadoViaje.Oyente {
             navegacion.navigationEnded();
             navegando = false;
         }
-        dibujo.dibujar();
+        mapa.actualizar();
         invalidate();
     }
 

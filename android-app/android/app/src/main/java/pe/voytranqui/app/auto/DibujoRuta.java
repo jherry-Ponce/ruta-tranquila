@@ -13,7 +13,7 @@ import androidx.car.app.SurfaceContainer;
 
 /**
  * Dibuja el fondo de la pantalla del carro: la ruta y tu flecha, con la calle por la que vas hacia arriba.
- * Fase 1: sin mapa de calles (eso necesita un proveedor de mapas; ver docs/android-auto.md).
+ * Sin mapa de calles: es el respaldo de MapaAuto cuando el mapa no carga (sin internet o error de MapLibre).
  */
 class DibujoRuta implements SurfaceCallback {
 
