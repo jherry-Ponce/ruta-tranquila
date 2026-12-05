@@ -240,6 +240,52 @@ Opciones:
 Fuentes: https://github.com/GitMag/UnknownAuto ;
 https://www.androidauthority.com/sideload-apps-on-android-auto-3681820/ .
 
+### Solución que funcionó: UnknownAuto sin Shizuku (2026-12-05)
+
+Elegida por el usuario (opción A). En el Galaxy S25 Ultra con Android 17 **no hizo falta Shizuku**.
+
+- **Cómo marca la instalación:** UnknownAuto abre el instalador del sistema con el extra
+  `INSTALLER_PACKAGE_NAME=com.android.vending`. Así el instalador del sistema figura como quien inició
+  la instalación y Play como instalador, que es lo que Android Auto pide
+  (`androidAutoAccepts` en su `InstallActivity.java`).
+  - En Android 15 y posteriores normalmente lo abre el usuario `shell` (vía Shizuku o ADB).
+  - En este Samsung, abrirlo desde `shell` (`adb shell am start … InstallStart … --es
+    android.intent.extra.INSTALLER_PACKAGE_NAME com.android.vending`) falla:
+    `InstallRepository: The given installer package name com.android.vending is invalid. Remove it.`
+    Además, el instalador no puede leer un URI de MediaStore (`has no access to content://media/…`).
+  - Abierto por la propia app UnknownAuto (su camino sin Shizuku, con su `ApkProvider`), sí conserva
+    la marca.
+- **Revisión antes de instalarla:** UnknownAuto 1.6 (66 KB, MIT,
+  https://github.com/GitMag/UnknownAuto/releases/tag/v1.6, sha256 `9690ad70…19bd`). Se leyó su código
+  y se cotejó el APK con `aapt2` y `dexdump`: mismos permisos y componentes, y solo código suyo y de la
+  API de Shizuku. Las únicas direcciones web son las descargas de Shizuku, Ko-fi y el enlace de Play.
+
+Pasos por cable, con la depuración USB activa (en Samsung hay que apagar el **Bloqueador automático**):
+
+```sh
+adb install UnknownAuto-1.6.apk
+adb shell appops set com.mag.unknownauto REQUEST_INSTALL_PACKAGES allow
+adb shell mkdir -p /sdcard/Android/data/com.mag.unknownauto/files
+adb push voy-tranqui-1.0.N.apk /sdcard/Android/data/com.mag.unknownauto/files/pending.apk
+adb shell am start -n com.mag.unknownauto/.InstallActivity --es apk /sdcard/Android/data/com.mag.unknownauto/files/pending.apk
+# En el celular: "Install Voy Tranqui for Android Auto" → "Actualizar".
+```
+
+Sin cable también se puede: abrir UnknownAuto → "Load APK or XAPK…" → elegir el APK descargado →
+instalar → "Actualizar".
+
+Comprobación:
+- `adb shell dumpsys package pe.voytranqui.app` debe mostrar
+  `installerPackageName=com.android.vending` e `initiatingPackageName=com.google.android.packageinstaller`.
+- Tras `adb shell am force-stop com.google.android.projection.gearhead`, la sección
+  `CarProjectionValidator` del `dumpsys` de Android Auto debe tener `pe.voytranqui.app` en
+  `projectedPackages` y no en `denied packages`. Resultado del 2026-12-05: aceptada (1.0.5).
+  Play sigue diciendo `app owners empty`; no importa.
+
+**Cada APK nuevo de Voy Tranqui hay que instalarlo así**, por UnknownAuto. Si se instala tocándolo,
+pierde la marca y Android Auto la vuelve a ocultar. La web se actualiza sola, así que esto solo hace
+falta cuando cambia el código nativo.
+
 ### Prueba en casa (sin manejar)
 
 1. Conecta el celular a la pantalla con el carro detenido.
@@ -253,8 +299,9 @@ carro, si la llegada estimada es razonable y si algo se congela.
 
 ## 6. Pendientes y riesgos
 
-- [ ] Probar la fase 1 en el carro (sección 5) y anotar el resultado aquí. Primera prueba (2026-12-05):
-      la app no aparece en Android Auto; elegir cómo instalarla "como de Play" (sección 5, opciones A-C).
+- [ ] Probar la fase 1 en el carro (sección 5) y anotar el resultado aquí. 2026-12-05: Android Auto ya
+      acepta la app tras instalarla con UnknownAuto (sección 5); falta verla en la pantalla y ensayar.
+- [ ] Volver a activar el Bloqueador automático de Samsung después de usar el cable.
 - [ ] Probar "Seguir con Google Maps" con los puntos nuevos en el viaje a Parque Kennedy: que siga por
       Ejército y ver cómo anuncia Maps los puntos de paso.
 - [ ] Fase 2: mapa de calles de fondo. Debe ser gratis: los mapas de OpenStreetMap no admiten uso intensivo.
@@ -271,4 +318,5 @@ carro, si la llegada estimada es razonable y si algo se congela.
 | 2026-12-03 | `e7cde3a` | Puntos de paso lejos de rampas y óvalos: Maps ya no baja a la Costa Verde. |
 | 2026-12-04 | `a92d2ba` | Fase 1 de Android Auto: guía y dibujo de la ruta en la pantalla del carro. |
 | 2026-12-05 | `32ab07b` | Primera prueba: la app no aparece; Android Auto exige instalación desde Play. |
-| 2026-12-05 | (este) | Confirmado por cable con el registro de Android Auto; cambiar solo el instalador no basta. |
+| 2026-12-05 | `4de803c` | Confirmado por cable con el registro de Android Auto; cambiar solo el instalador no basta. |
+| 2026-12-05 | (este) | Instalada con UnknownAuto (sin Shizuku): Android Auto ya acepta la app. |

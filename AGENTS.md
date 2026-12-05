@@ -180,7 +180,9 @@ aprendiendo a manejar (auto, moto eléctrica) o va en bici/monopatín. Producci�
 ## Voy Tranqui en Android Auto, fase 1 (2026-12-04)
 
 - Detalle completo, cómo instalar, cómo probar y pendientes: `docs/android-auto.md`. Mantenerlo al día.
-- Aceptado por el usuario: cuenta gratuita y uso personal; se instala fuera de Play Store con "Fuentes desconocidas" en Android Auto.
+- Aceptado por el usuario: cuenta gratuita y uso personal; se instala fuera de Play Store. "Fuentes desconocidas" no basta:
+  Android Auto solo acepta apps de `androidx.car.app` que el celular registra como instaladas desde Play. Cada APK nuevo se
+  instala con UnknownAuto (código abierto, sin Shizuku en el Samsung del usuario), no tocándolo. Pasos en `docs/android-auto.md`.
 - La web (`public/viaje.js`) manda al plugin `VoyTranquiAuto` `iniciar` (al empezar y en cada recálculo), `actualizar` (cada lectura del GPS, datos de `datosParaAuto`) y `terminar`. "Terminar" en el carro llega a la web como evento `terminar`. Con un APK sin el plugin, el primer pedido falla y no se reintenta.
 - Java solo muestra: `EstadoViaje` guarda lo último, `PantallaViaje` arma la plantilla de navegación y `DibujoRuta` dibuja la ruta con tu calle hacia arriba, sin mapa de calles.
 - `HostValidator.ALLOW_ALL_HOSTS_VALIDATOR` solo sirve para uso personal: cambiarlo antes de Play Store.
